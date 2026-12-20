@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow, noarchive" />
+  <meta name="referrer" content="no-referrer" />
+  <!-- Only GitHub's API may be called from here: the access key never leaves
+       for any other host, and no third-party script can run on this page. -->
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; connect-src https://api.github.com; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; base-uri 'none'; form-action 'none'" />
+  <title>Backstage — The Commuting</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="../assets/favicon-32.png">
+  <link href="https://fonts.googleapis.com/css2?family=Doto:ROND,wght@1,700&family=Share+Tech+Mono&family=IBM+Plex+Mono:wght@400;500;600&family=Archivo:wdth,wght@62..125,400..900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./backstage.css">
+</head>
+<body>
+
+  <div class="sys">
+    <span><b class="alarm">&#9679; RESTRICTED</b><span class="hide-s">BACKSTAGE // SIN-001</span></span>
+    <span id="who"></span>
+  </div>
+
+  <header>
+    <div class="logo"><i>[</i> Back<span>stage</span> <i>]</i></div>
+    <nav class="tabs" id="tabs" hidden>
+      <button data-tab="photos" class="on">PHOTOS</button>
+      <button data-tab="stories">STORIES</button>
+      <button data-tab="cv">CV</button>
+      <button id="logout" class="util" title="Lock this device">LOCK</button>
+    </nav>
+  </header>
+
+  <!-- LOGIN -->
+  <section id="login" class="login">
+    <h1>Restricted area</h1>
+    <p>Paste your GitHub access key to unlock. It is checked against GitHub directly and kept only on this device.</p>
+    <label for="token">ACCESS KEY</label>
+    <input id="token" type="password" autocomplete="current-password" placeholder="github_pat_…" />
+    <label class="check"><input id="remember" type="checkbox" checked /> Remember on this device</label>
+    <button id="unlock" class="btn">UNLOCK →</button>
+    <p class="err" id="loginErr"></p>
+    <details>
+      <summary>How to create the key (once)</summary>
+      <ol>
+        <li>GitHub → Settings → Developer settings → Personal access tokens → <b>Fine-grained tokens</b> → Generate new token.</li>
+        <li>Repository access: <b>Only select repositories</b> → <code>TheCommuting</code>.</li>
+        <li>Permissions → Repository → <b>Contents: Read and write</b>. Nothing else.</li>
+        <li>Pick an expiration, generate, paste it here.</li>
+      </ol>
+      <p>Lost a device? Revoke the key on GitHub and make a new one.</p>
+    </details>
+  </section>
+
+  <!-- APP -->
+  <div id="app" hidden>
+    <div id="view"></div>
+    <div class="bar" id="bar">
+      <span class="st" id="status">No changes</span>
+      <span class="acts">
+        <button id="discard" class="ghost" disabled>DISCARD</button>
+        <button id="publish" class="btn" disabled>PUBLISH →</button>
+      </span>
+    </div>
+  </div>
+
+  <script src="./backstage.js"></script>
+</body>
+</html>

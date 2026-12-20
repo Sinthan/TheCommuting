@@ -853,6 +853,33 @@ nav {
 }
 
 /* ══════════════════════════════════════════════════════════════════
+   WIDE SCREENS — labels sit inline, beside the glyph
+
+   With room to spare, the hover-only label hid the one thing a visitor
+   needs to pick a section. From 1100px it stays on, in the cell itself;
+   between 769 and 1099px the run falls back to glyphs + hover labels.
+   ══════════════════════════════════════════════════════════════════ */
+@media (min-width: 1100px) {
+  .corner .stack > .cell { width: auto; padding: 0 16px; }
+  .corner .stack > .cell .lab,
+  .corner .stack > .cell:hover .lab,
+  .corner .stack > .cell:focus-visible .lab {
+    position: static;
+    opacity: 1;
+    transform: none;
+    background: none;
+    border: none;
+    padding: 0;
+    margin-left: 10px;
+    font-size: 10px;
+    color: inherit;
+    pointer-events: auto;
+  }
+  .corner .stack > .cell:not(.active):not(:hover):not(:focus-visible) .lab { color: var(--strong); }
+  .corner .stack > .cell .lab small { display: none; }
+}
+
+/* ══════════════════════════════════════════════════════════════════
    NARROW SCREENS — the run folds behind [≡]
 
    A horizontal run of 7–8 cells cannot share a 360–768px row with the

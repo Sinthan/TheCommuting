@@ -107,7 +107,7 @@
     texts: {},                // story path → { base, now }
     uploads: new Map(),       // repo path → { file, url }   (binary, new/replaced)
     deletes: new Set(),       // repo paths to remove
-    tab: 'photos', album: 0, story: 0, storyLang: 'en'
+    tab: 'photos', open: null, storyLang: 'en'   // open: index of the item being edited, 'more', or null = list
   };
 
   async function loadAll() {
@@ -121,8 +121,6 @@
     S.texts = {};
     S.uploads.forEach(u => u.url && URL.revokeObjectURL(u.url));
     S.uploads.clear(); S.deletes.clear();
-    S.album = Math.min(S.album, Math.max(0, S.albums.length - 1));
-    S.story = Math.min(S.story, Math.max(0, S.stories.length - 1));
     render(); refreshBar();
   }
 
@@ -226,11 +224,62 @@
     return [h('button.ghost', { text: label, on: { click: () => inp.click() } }), inp];
   }
 
+  /* ── ROUTING ──────────────────────────────────────────────────
+     Each tab opens on its list; picking an item opens it on its own page.
+     The hash carries the place (#photos, #photos/2, #cv/more), so the
+     browser's back button and a reload both land where you were.     */
+  const TABS = ['photos', 'stories', 'cv'];
+  function go(tab, item) {
+    const hash = '#' + tab + (item == null ? '' : '/' + item);
+    if (location.hash !== hash) location.hash = hash; else route();
+  }
+  function route() {
+    const [tab, item] = location.hash.slice(1).split('/');
+    S.tab = TABS.includes(tab) ? tab : 'photos';
+    S.open = (item == null || item === '') ? null : (item === 'more' ? 'more' : parseInt(item, 10));
+    if (Number.isNaN(S.open)) S.open = null;
+    if (S.cv) { render(); window.scrollTo(0, 0); }
+  }
+  window.addEventListener('hashchange', route);
+
   /* ── RENDER ───────────────────────────────────────────────── */
   function render() {
     document.querySelectorAll('#tabs [data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === S.tab));
     const view = $('view');
     view.replaceChildren(({ photos: viewPhotos, stories: viewStories, cv: viewCV })[S.tab]());
+  }
+
+  /* list page: one row per item, ↑ ↓ to reorder (when the order matters),
+     click the row to open it */
+  function listPage({ title, hint, items, onOpen, arr, onAdd, addLabel, extra }) {
+    const rows = items.map((it, i) => h('li.lrow', null,
+      h('span.ord', null,
+        h('span.num', { text: String(i + 1).padStart(2, '0') }),
+        arr ? [
+          h('button.mini', { text: '↑', title: 'Move up', disabled: i === 0, on: { click: () => { move(arr, i, -1); render(); refreshBar(); } } }),
+          h('button.mini', { text: '↓', title: 'Move down', disabled: i === items.length - 1, on: { click: () => { move(arr, i, 1); render(); refreshBar(); } } })
+        ] : null),
+      h('button.open', { on: { click: () => onOpen(i) } },
+        it.thumbs ? h('span.th', null, it.thumbs) : null,
+        h('span.txt', null, h('span.nm', { text: it.name }), it.sub ? h('span.sub', { text: it.sub }) : null),
+        h('span.meta', { text: it.meta || '' }),
+        h('span.go', { text: '→' }))));
+    return h('main.page', null,
+      h('.list-head', null, h('h1', { text: title }), onAdd ? h('button.btn', { text: addLabel, on: { click: onAdd } }) : null),
+      hint ? h('p.hint', { text: hint }) : null,
+      items.length ? h('ol.rows', null, rows) : h('p.hint', { text: 'Nothing here yet.' }),
+      extra || null);
+  }
+
+  /* detail page header: back to the list, position, previous / next */
+  function crumb(tab, backLabel, i, total) {
+    const num = typeof i === 'number';
+    return h('.crumb', null,
+      h('button.back', { text: '← ' + backLabel, on: { click: () => go(tab) } }),
+      num ? h('span.pos', null,
+        h('button.mini', { text: '‹', title: 'Previous', disabled: i === 0, on: { click: () => go(tab, i - 1) } }),
+        h('span', { text: `${i + 1} / ${total}` }),
+        h('button.mini', { text: '›', title: 'Next', disabled: i === total - 1, on: { click: () => go(tab, i + 1) } })) : null);
   }
 
   /* ── PHOTOS ── */
@@ -265,26 +314,38 @@
     render(); refreshBar();
   }
 
+  const thumbImg = (al, file) => {
+    const orig = photoPath(al.slug, 'original', file);
+    const up = S.uploads.get(orig);
+    const img = h('img', { alt: '', loading: 'lazy', src: up ? up.url : '../' + encPath(photoPath(al.slug, 'sm', file)) });
+    if (!up) img.addEventListener('error', () => { img.src = '../' + encPath(orig); }, { once: true });
+    return img;
+  };
+
   function viewPhotos() {
     const A = S.albums;
-    const al = A[S.album];
-    const side = h('aside', null,
-      h('.cap', { text: 'Albums // order = site order' }),
-      A.map((a, i) => h('.item' + (i === S.album ? '.on' : ''), { on: { click: () => { S.album = i; render(); } } },
-        h('span.nm', { text: a.name || '(untitled)' }), h('small', { text: a.images.length }),
-        h('span.mv', null,
-          h('button.mini', { text: '↑', title: 'Move up', on: { click: e => { e.stopPropagation(); S.album = move(A, i, -1); render(); refreshBar(); } } }),
-          h('button.mini', { text: '↓', title: 'Move down', on: { click: e => { e.stopPropagation(); S.album = move(A, i, 1); render(); refreshBar(); } } })))),
-      h('button.add', { text: '+ NEW ALBUM', on: { click: () => {
+    const al = typeof S.open === 'number' ? A[S.open] : null;
+    if (!al) return listPage({
+      title: 'Albums',
+      hint: 'Order here = order on the site. Click an album to edit it.',
+      items: A.map(a => ({
+        name: a.name || '(untitled)',
+        sub: a.quote,
+        meta: `${a.images.length} photo${a.images.length === 1 ? '' : 's'}`,
+        thumbs: a.images.slice(0, 3).map(f => thumbImg(a, f))
+      })),
+      arr: A,
+      onOpen: i => go('photos', i),
+      addLabel: '+ NEW ALBUM',
+      onAdd: () => {
         const name = prompt('Album name');
         if (!name) return;
         const slug = unique(slugify(name), new Set([...A.map(a => a.slug), ...[...S.tree].filter(p => p.startsWith(PATHS.photos + '/')).map(p => p.split('/')[2])]));
         const id = unique('album-' + String(A.length + 1).padStart(2, '0'), new Set(A.map(a => a.id)));
         A.push({ id, name, quote: '', slug, images: [] });
-        S.album = A.length - 1; render(); refreshBar();
-      } } }));
-
-    if (!al) return h('.wrap', null, side, h('main', null, h('p.hint', { text: 'No albums yet.' })));
+        refreshBar(); go('photos', A.length - 1);
+      }
+    });
 
     const drop = h('label.drop', null,
       h('b', { text: 'DROP PHOTOS HERE' }), ' or tap to choose · originals are fine — resized automatically',
@@ -294,12 +355,9 @@
     drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); addPhotos(al, [...e.dataTransfer.files]); });
 
     const grid = h('.grid', null, al.images.map((file, i) => {
-      const orig = photoPath(al.slug, 'original', file);
-      const up = S.uploads.get(orig);
-      const img = h('img', { alt: file, loading: 'lazy', src: up ? up.url : '../' + encPath(photoPath(al.slug, 'sm', file)) });
-      if (!up) img.addEventListener('error', () => { img.onerror = null; img.src = '../' + encPath(orig); }, { once: true });
+      const up = S.uploads.get(photoPath(al.slug, 'original', file));
       return h('.ph', null,
-        h('.im', null, img, i < 4 ? h('span.tag', { text: 'PREVIEW' }) : null),
+        h('.im', null, thumbImg(al, file), i < 4 ? h('span.tag', { text: 'PREVIEW' }) : null),
         h('.m', null, up ? h('em', { text: 'NEW · ' }) : null, stem(file)),
         h('.ctl', null,
           h('button.mini', { text: '←', title: 'Earlier', disabled: i === 0, on: { click: () => { move(al.images, i, -1); render(); refreshBar(); } } }),
@@ -307,9 +365,10 @@
           h('button.mini.x.danger', { text: '✕', title: 'Remove', on: { click: () => { if (confirm(`Remove "${stem(file)}"?`)) removePhoto(al, i); } } })));
     }));
 
-    return h('.wrap', null, side, h('main', null,
+    return h('main.page', null,
+      crumb('photos', 'ALL ALBUMS', S.open, A.length),
       h('h1', { text: al.name || '(untitled)' }),
-      h('.row', null, h('label', { text: 'Name' }), input(al.name, v => { al.name = v; document.querySelector('main h1').textContent = v; document.querySelector('.item.on .nm').textContent = v; })),
+      h('.row', null, h('label', { text: 'Name' }), input(al.name, v => { al.name = v; document.querySelector('main h1').textContent = v; })),
       h('.row', null, h('label', { text: 'Quote' }), input(al.quote, v => { al.quote = v; }, { long: true })),
       h('.row', null, h('label', { text: 'Folder' }), h('.ro', { text: `${PATHS.photos}/${al.slug}/` })),
       drop,
@@ -318,8 +377,8 @@
       h('.toolbar', null, h('button.ghost.danger', { text: 'DELETE ALBUM', on: { click: () => {
         if (!confirm(`Delete "${al.name}" and its ${al.images.length} photos?`)) return;
         while (al.images.length) removePhoto(al, 0);
-        S.albums.splice(S.album, 1); S.album = Math.max(0, S.album - 1); render(); refreshBar();
-      } } }))));
+        S.albums.splice(S.open, 1); refreshBar(); go('photos');
+      } } })));
   }
 
   /* ── STORIES ── */
@@ -341,26 +400,30 @@
 
   function viewStories() {
     const L = S.stories;
-    const st = L[S.story];
-    const side = h('aside', null,
-      h('.cap', { text: 'Stories // order = board order' }),
-      L.map((s, i) => h('.item' + (i === S.story ? '.on' : ''), { on: { click: () => { S.story = i; render(); } } },
-        h('span.nm', { text: (s.title && (s.title.en || s.title.it)) || s.id }),
-        h('span.mv', null,
-          h('button.mini', { text: '↑', on: { click: e => { e.stopPropagation(); S.story = move(L, i, -1); render(); refreshBar(); } } }),
-          h('button.mini', { text: '↓', on: { click: e => { e.stopPropagation(); S.story = move(L, i, 1); render(); refreshBar(); } } })))),
-      h('button.add', { text: '+ NEW STORY', on: { click: () => {
+    const st = typeof S.open === 'number' ? L[S.open] : null;
+    if (!st) return listPage({
+      title: 'Stories',
+      hint: 'Order here = order on the departures board. Click a story to edit it.',
+      items: L.map(x => ({
+        name: (x.title && (x.title.en || x.title.it)) || x.id,
+        sub: x.info && (x.info.en || x.info.it),
+        meta: x.file && typeof x.file === 'object' ? Object.keys(x.file).map(l => l.toUpperCase()).join(' · ') : 'IT'
+      })),
+      arr: L,
+      onOpen: i => go('stories', i),
+      addLabel: '+ NEW STORY',
+      onAdd: () => {
         const title = prompt('Story title (English)');
         if (!title) return;
-        const n = L.reduce((m, s) => Math.max(m, parseInt(String(s.id).replace(/\D/g, ''), 10) || 0), 0) + 1;
+        const n = L.reduce((m, x) => Math.max(m, parseInt(String(x.id).replace(/\D/g, ''), 10) || 0), 0) + 1;
         const slug = unique(slugify(title), new Set([...S.tree].filter(p => p.startsWith(PATHS.storyDir)).map(p => p.split('/').pop().split('.')[0])));
         const file = {}; LANGS.forEach(l => { file[l] = `./${PATHS.storyDir}/${slug}.${l}.txt`; });
         L.push({ id: 'story-' + String(n).padStart(2, '0'), title: { en: title, it: title, zh: title }, info: { en: '', it: '', zh: '' }, file });
         LANGS.forEach(l => { S.texts[repoPath(file[l])] = { base: '', now: '' }; });
-        S.story = L.length - 1; render(); refreshBar();
-      } } }));
+        refreshBar(); go('stories', L.length - 1);
+      }
+    });
 
-    if (!st) return h('.wrap', null, side, h('main', null, h('p.hint', { text: 'No stories yet.' })));
     st.title = st.title || {}; st.info = st.info || {};
     const files = fileField(st);
 
@@ -373,7 +436,7 @@
     const pathEl = h('.path', { text: path ? path : `will be created as ${PATHS.storyDir}/${slugify((st.title.en || st.id))}.${lang}.txt` });
     area.disabled = !!path;
     if (path) storyText(path).then(t => {
-      if (S.story !== L.indexOf(st) || S.storyLang !== lang) return;
+      if (S.tab !== 'stories' || S.open !== L.indexOf(st) || S.storyLang !== lang) return;
       area.disabled = false; area.placeholder = t.error ? 'Could not load: ' + t.error : '';
       area.value = t.now;
     });
@@ -383,7 +446,8 @@
       S.texts[p].now = area.value; refreshBar();
     });
 
-    return h('.wrap', null, side, h('main', null,
+    return h('main.page', null,
+      crumb('stories', 'ALL STORIES', S.open, L.length),
       h('h1', { text: st.title.en || st.title.it || st.id }),
       i18nRows('Title', st.title),
       i18nRows('Info line', st.info),
@@ -394,8 +458,8 @@
       h('.toolbar', null, h('button.ghost.danger', { text: 'DELETE STORY', on: { click: () => {
         if (!confirm(`Delete "${st.title.en || st.id}" and its text files?`)) return;
         Object.values(files).forEach(p => { p = repoPath(p); delete S.texts[p]; if (S.tree.has(p)) S.deletes.add(p); });
-        L.splice(S.story, 1); S.story = Math.max(0, S.story - 1); render(); refreshBar();
-      } } }))));
+        L.splice(S.open, 1); refreshBar(); go('stories');
+      } } })));
   }
 
   /* ── CV — a generic editor over content/cv.json ──
@@ -452,14 +516,23 @@
 
   function viewCV() {
     const cv = S.cv;
-    const sec = cv.sections[S.cvSec || 0] || cv.sections[0];
-    const side = h('aside', null,
-      h('.cap', { text: 'CV sections' }),
-      cv.sections.map((s, i) => h('.item' + (s === sec ? '.on' : ''), { on: { click: () => { S.cvSec = i; render(); } } },
-        h('span.nm', { text: L1(s.title) || s.key }), h('small', { text: s.id }))),
-      h('.item' + (S.cvSec === 'more' ? '.on' : ''), { on: { click: () => { S.cvSec = 'more'; render(); } } }, h('span.nm', { text: 'Labels & resume PDF' })));
+    const count = (x) => {
+      const n = (x.entries || x.items || x.paragraphs || []).length;
+      return x.entries ? `${n} entr${n === 1 ? 'y' : 'ies'}` : x.items ? `${n} item${n === 1 ? '' : 's'}` : `${n} paragraph${n === 1 ? '' : 's'}`;
+    };
+    if (S.open !== 'more' && !(typeof S.open === 'number' && cv.sections[S.open])) return listPage({
+      title: 'CV',
+      hint: 'The sections match the rows of the ticket on the Work page, so their order is fixed. Click one to edit it.',
+      items: cv.sections.map(x => ({ name: L1(x.title) || x.key, sub: x.id, meta: count(x) })),
+      onOpen: i => go('cv', i),
+      extra: h('ol.rows.solo', null, h('li.lrow', null, h('span.ord', null, h('span.num', { text: '··' })),
+        h('button.open', { on: { click: () => go('cv', 'more') } },
+          h('span.txt', null, h('span.nm', { text: 'Labels & resume PDF' }), h('span.sub', { text: 'shared labels · downloadable PDF' })),
+          h('span.meta', { text: S.uploads.has(PATHS.resume) ? 'NEW PDF' : '' }), h('span.go', { text: '→' }))))
+    });
+    const sec = cv.sections[S.open];
 
-    if (S.cvSec === 'more') {
+    if (S.open === 'more') {
       const up = S.uploads.get(PATHS.resume);
       const [btn, inp] = fileButton('UPLOAD NEW PDF', 'application/pdf', false, ([f]) => {
         if (!f) return;
@@ -467,19 +540,21 @@
         S.uploads.set(PATHS.resume, { file: f }); render(); refreshBar();
       });
       const labels = Object.keys(cv).filter(k => k !== 'sections');
-      return h('.wrap', null, side, h('main', null,
+      return h('main.page', null,
+        crumb('cv', 'CV SECTIONS'),
         h('h1', { text: 'Labels & resume' }),
         labels.map(k => editNode(cv, k, 0)),
         h('fieldset', null, h('legend', { text: 'Resume PDF' }),
           h('p.hint', { text: up ? `Ready to replace with: ${up.file.name} (${Math.round(up.file.size / 1024)} KB)` : `Current file: ${PATHS.resume}` }),
-          h('.toolbar', null, btn, inp, up ? h('button.ghost', { text: 'UNDO', on: { click: () => { S.uploads.delete(PATHS.resume); render(); refreshBar(); } } }) : null))));
+          h('.toolbar', null, btn, inp, up ? h('button.ghost', { text: 'UNDO', on: { click: () => { S.uploads.delete(PATHS.resume); render(); refreshBar(); } } }) : null)));
     }
 
     const body = Object.keys(sec).filter(k => !READONLY.has(k)).map(k => editNode(sec, k, 0));
-    return h('.wrap', null, side, h('main', null,
+    return h('main.page', null,
+      crumb('cv', 'CV SECTIONS', S.open, cv.sections.length),
       h('h1', { text: L1(sec.title) || sec.key }),
       h('p.hint', { text: 'Text may contain simple HTML, e.g. <span class="cv-hl-green">…</span> for highlights.' }),
-      body));
+      body);
   }
 
   /* ── LOGIN / BOOT ─────────────────────────────────────────── */
@@ -495,6 +570,7 @@
     } catch (e) {}
     $('who').textContent = who ? `LOGGED AS ${who} · github ✓` : 'GITHUB ✓';
     $('login').hidden = true; $('app').hidden = false; $('tabs').hidden = false;
+    route();
     await loadAll();
   }
 
@@ -515,7 +591,7 @@
   $('discard').addEventListener('click', () => { if (confirm('Discard all unpublished changes?')) loadAll(); });
   $('tabs').addEventListener('click', e => {
     const b = e.target.closest('[data-tab]');
-    if (b) { S.tab = b.dataset.tab; render(); }
+    if (b) go(b.dataset.tab);
   });
 
   let saved = null;

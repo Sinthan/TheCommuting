@@ -1,0 +1,45 @@
+# Builds the web-sized copies (sm / md / lg) of album photos whenever an
+# original is added, replaced or removed — e.g. after a publish from /backstage.
+name: Build photo sizes
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'assets/photos/**/original/**'
+      - 'tools/build_photos.py'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency:
+  group: photos
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install --quiet pillow
+      - run: python tools/build_photos.py
+      - name: Commit generated copies
+        run: |
+          git config user.name  "photo-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A assets/photos
+          if git diff --cached --quiet; then echo "nothing to commit"; exit 0; fi
+          git commit -m "Build photo sizes"
+          git pull --rebase origin main
+          git push origin HEAD:main
+      # A push made with GITHUB_TOKEN may not start a Pages build on its own.
+      - name: Request Pages rebuild
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST "repos/${GITHUB_REPOSITORY}/pages/builds" || true

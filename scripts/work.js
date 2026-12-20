@@ -5,181 +5,74 @@
 
 (function () {
 
-  /* ── CV SECTIONS DATA ─────────────────────────────────────── */
-  // CV content is built from translation keys at render time so language
-  // switching re-renders the open drawer (or stages the new content for next open).
-  function buildCV() {
-    const t = (k) => (typeof window.tc_t === 'function') ? window.tc_t(k) : k;
-    const present = t('cvPresent') || 'PRESENT';
-    const linksLbl = t('cvLinksLabel') || 'LINKS //';
+  /* ── CV SECTIONS DATA ─────────────────────────────────────────
+     Content lives in content/cv.json (edited from /backstage). Every
+     translatable value there is an { en, it, zh } object; L() picks the
+     live language and falls back to English. Values may carry inline HTML
+     (highlight spans), so they are inserted as markup, not text.       */
+  let CV_DATA = null;
+  const cvReady = fetch('./content/cv.json', { cache: 'no-cache' })
+    .then(r => r.json())
+    .then(d => { CV_DATA = d; CV_SECTIONS = buildCV(); })
+    .catch(err => console.error('Failed to load cv.json:', err));
 
-    return {
-      experience: {
-        id: 'EXP', title: t('cvSecExp') || 'Experience',
-        html: `
-          <div class="cv-entry">
-            <div class="cv-entry-side">
-              <div class="cv-entry-dates"><span class="cv-date-from">JAN 2026</span><span class="cv-date-arrow">↓</span><span class="cv-date-to">${present}</span></div>
-              <div class="cv-entry-num">EXP-01</div>
-            </div>
-            <div class="cv-entry-body">
-              <div class="cv-entry-company">EY</div>
-              <div class="cv-entry-role">${t('cvExp1Role')}</div>
-              <div class="cv-entry-dept">${t('cvExp1Dept')}</div>
-              <ul class="cv-bullets">
-                <li>${t('cvExp1B1')}</li>
-                <li>${t('cvExp1B2')}</li>
-                <li>${t('cvExp1B3')}</li>
-              </ul>
-            </div>
-          </div>
-          <div class="cv-inner-divider"></div>
-          <div class="cv-entry">
-            <div class="cv-entry-side">
-              <div class="cv-entry-dates"><span class="cv-date-from">JUN 2024</span><span class="cv-date-arrow">↓</span><span class="cv-date-to">DEC 2025</span></div>
-              <div class="cv-entry-num">EXP-02</div>
-            </div>
-            <div class="cv-entry-body">
-              <div class="cv-entry-company">LUTECH S.P.A.</div>
-              <div class="cv-entry-role">${t('cvExp2Role')}</div>
-              <div class="cv-entry-dept">${t('cvExp2Dept')}</div>
-              <ul class="cv-bullets">
-                <li>${t('cvExp2B1')}</li>
-                <li>${t('cvExp2B2')}</li>
-                <li>${t('cvExp2B3')}</li>
-                <li>${t('cvExp2B4')}</li>
-              </ul>
-            </div>
-          </div>
-          <div class="cv-inner-divider"></div>
-          <div class="cv-entry">
-            <div class="cv-entry-side">
-              <div class="cv-entry-dates"><span class="cv-date-from">DEC 2021</span><span class="cv-date-arrow">↓</span><span class="cv-date-to">JUN 2024</span></div>
-              <div class="cv-entry-num">EXP-03</div>
-            </div>
-            <div class="cv-entry-body">
-              <div class="cv-entry-company">ATOS ITALY</div>
-              <div class="cv-entry-role">${t('cvExp3Role')}</div>
-              <div class="cv-entry-dept">${t('cvExp3Dept')}</div>
-              <ul class="cv-bullets">
-                <li>${t('cvExp3B1')}</li>
-                <li>${t('cvExp3B2')}</li>
-                <li>${t('cvExp3B3')}</li>
-                <li>${t('cvExp3B4')}</li>
-                <li>${t('cvExp3B5')}</li>
-              </ul>
-            </div>
-          </div>`
-      },
-      education: {
-        id: 'EDU', title: t('cvSecEdu') || 'Education',
-        html: `
-          <div class="cv-entry">
-            <div class="cv-entry-side">
-              <div class="cv-entry-dates"><span class="cv-date-from">2023</span><span class="cv-date-arrow">↓</span><span class="cv-date-to">JUL 2025</span></div>
-              <div class="cv-entry-num">EDU-01</div>
-            </div>
-            <div class="cv-entry-body">
-              <div class="cv-entry-company">UNIBA</div>
-              <div class="cv-entry-role">${t('cvEdu1Role')}</div>
-              <div class="cv-entry-dept">${t('cvEdu1Dept')}</div>
-              <p class="cv-desc">${t('cvEdu1Desc')}</p>
-            </div>
-          </div>
-          <div class="cv-inner-divider"></div>
-          <div class="cv-entry">
-            <div class="cv-entry-side">
-              <div class="cv-entry-dates"><span class="cv-date-from">2018</span><span class="cv-date-arrow">↓</span><span class="cv-date-to">MAY 2021</span></div>
-              <div class="cv-entry-num">EDU-02</div>
-            </div>
-            <div class="cv-entry-body">
-              <div class="cv-entry-company">UNISA</div>
-              <div class="cv-entry-role">${t('cvEdu2Role')}</div>
-              <div class="cv-entry-dept">${t('cvEdu2Dept')}</div>
-              <p class="cv-desc">${t('cvEdu2Desc')}</p>
-            </div>
-          </div>`
-      },
-      projects: {
-        id: 'PROJ', title: t('cvSecProj') || 'Projects',
-        html: `
-          <div class="cv-entry">
-            <div class="cv-entry-side">
-              <div class="cv-entry-dates"><span class="cv-date-from">ATOS</span><span class="cv-date-arrow">↓</span><span class="cv-date-to">EDU</span></div>
-              <div class="cv-entry-num">P-01</div>
-            </div>
-            <div class="cv-entry-body">
-              <div class="cv-entry-company">${t('cvProj1Title')}</div>
-              <div class="cv-entry-role">${t('cvProj1Role')}</div>
-              <div class="cv-entry-dept">${t('cvProj1Dept')}</div>
-              <p class="cv-desc">${t('cvProj1Desc')}</p>
+  function L(v) {
+    if (v == null) return '';
+    if (typeof v !== 'object') return String(v);
+    const lang = (typeof window.getCurrentLang === 'function') ? window.getCurrentLang() : 'en';
+    return v[lang] || v.en || Object.values(v)[0] || '';
+  }
+
+  function renderEntry(e) {
+    const bullets = (e.bullets || []).length
+      ? `<ul class="cv-bullets">${e.bullets.map(b => `<li>${L(b)}</li>`).join('')}</ul>` : '';
+    const desc = e.desc ? `<p class="cv-desc">${L(e.desc)}</p>` : '';
+    const links = (e.links || []).length ? `
               <div class="cv-links">
-                <span class="cv-links-label">${linksLbl}</span>
-                <ul class="cv-link-list">
-                  <li><a href="https://www.quantumcomputinglab.cineca.it/2023/09/01/pqcs-day-4-atos-myqlm/" target="_blank" rel="noopener">${t('cvProj1L1')}</a></li>
-                  <li><a href="https://lms.federica.eu/course/view.php?id=879" target="_blank" rel="noopener">${t('cvProj1L2')}</a></li>
-                  <li><a href="https://agenda.infn.it/event/30202/contributions/168532/" target="_blank" rel="noopener">${t('cvProj1L3')}</a></li>
-                  <li><a href="https://www.einaudisenorbi.edu.it/wordpress/wp-content/uploads/2024/11/Programma-FestivalScienza.pdf" target="_blank" rel="noopener">${t('cvProj1L4')}</a></li>
-                </ul>
-              </div>
-            </div>
-          </div>
-          <div class="cv-inner-divider"></div>
+                <span class="cv-links-label">${L(CV_DATA.labels && CV_DATA.labels.links) || 'LINKS //'}</span>
+                <ul class="cv-link-list">${e.links.map(l =>
+                  `<li><a href="${l.url}" target="_blank" rel="noopener">${L(l.label)}</a></li>`).join('')}</ul>
+              </div>` : '';
+    return `
           <div class="cv-entry">
             <div class="cv-entry-side">
-              <div class="cv-entry-dates"><span class="cv-date-from">LUTECH</span><span class="cv-date-arrow">↓</span><span class="cv-date-to">AI/PM</span></div>
-              <div class="cv-entry-num">P-02</div>
+              <div class="cv-entry-dates"><span class="cv-date-from">${L(e.from)}</span><span class="cv-date-arrow">↓</span><span class="cv-date-to">${L(e.to)}</span></div>
+              <div class="cv-entry-num">${L(e.num)}</div>
             </div>
             <div class="cv-entry-body">
-              <div class="cv-entry-company">${t('cvProj2Title')}</div>
-              <div class="cv-entry-role">${t('cvProj2Role')}</div>
-              <div class="cv-entry-dept">${t('cvProj2Dept')}</div>
-              <p class="cv-desc">${t('cvProj2Desc')}</p>
+              <div class="cv-entry-company">${L(e.company)}</div>
+              <div class="cv-entry-role">${L(e.role)}</div>
+              <div class="cv-entry-dept">${L(e.dept)}</div>
+              ${bullets}${desc}${links}
             </div>
-          </div>
-          <div class="cv-inner-divider"></div>
-          <div class="cv-entry">
-            <div class="cv-entry-side">
-              <div class="cv-entry-dates"><span class="cv-date-from">LUTECH</span><span class="cv-date-arrow">↓</span><span class="cv-date-to">URBAN</span></div>
-              <div class="cv-entry-num">P-03</div>
-            </div>
-            <div class="cv-entry-body">
-              <div class="cv-entry-company">${t('cvProj3Title')}</div>
-              <div class="cv-entry-role">${t('cvProj3Role')}</div>
-              <div class="cv-entry-dept">${t('cvProj3Dept')}</div>
-              <p class="cv-desc">${t('cvProj3Desc')}</p>
-            </div>
-          </div>`
-      },
-      skills: {
-        id: 'SKL', title: t('cvSecSkl') || 'Skills',
-        html: `
+          </div>`;
+  }
+
+  const RENDER = {
+    entries: s => (s.entries || []).map(renderEntry).join('<div class="cv-inner-divider"></div>'),
+    narrative: s => `
           <div class="cv-narrative">
-            <p class="cv-narrative-para">${t('cvSklP1')}</p>
-            <p class="cv-narrative-para">${t('cvSklP2')}</p>
-            <p class="cv-narrative-para">${t('cvSklP3')}</p>
-            <div class="cv-narrative-divider"></div>
+            ${(s.paragraphs || []).map(p => `<p class="cv-narrative-para">${L(p)}</p>`).join('')}
+            ${(s.inline || []).length ? '<div class="cv-narrative-divider"></div>' : ''}
+            ${(s.inline || []).map(g => `
             <div class="cv-narrative-inline-group">
-              <span class="cv-narrative-inline-label">${t('cvSklCertLbl')}</span>
-              <span class="cv-narrative-inline-text">${t('cvSklCert')}</span>
-            </div>
-            <div class="cv-narrative-inline-group">
-              <span class="cv-narrative-inline-label">${t('cvSklLangLbl')}</span>
-              <span class="cv-narrative-inline-text">${t('cvSklLangIt')} <span class="cv-hl-muted">${t('cvSklLangNative')}</span> &nbsp;·&nbsp; ${t('cvSklLangEn')} <span class="cv-hl-muted">${t('cvSklLangC1')}</span> &nbsp;·&nbsp; ${t('cvSklLangZh')} <span class="cv-hl-muted">${t('cvSklLangWip')}</span></span>
-            </div>
+              <span class="cv-narrative-inline-label">${L(g.label)}</span>
+              <span class="cv-narrative-inline-text">${L(g.text)}</span>
+            </div>`).join('')}
+          </div>`,
+    grid: s => `
+          <div class="cv-int-grid">${(s.items || []).map(it =>
+            `<div class="cv-int-item"><div class="cv-int-label">${L(it.label)}</div><p class="cv-int-desc">${L(it.desc)}</p></div>`).join('')}
           </div>`
-      },
-      interests: {
-        id: 'INT', title: t('cvSecInt') || 'Interests',
-        html: `
-          <div class="cv-int-grid">
-            <div class="cv-int-item"><div class="cv-int-label">${t('intLinuxLbl')}</div><p class="cv-int-desc">${t('intLinux')}</p></div>
-            <div class="cv-int-item"><div class="cv-int-label">${t('intScifiLbl')}</div><p class="cv-int-desc">${t('intScifi')}</p></div>
-            <div class="cv-int-item"><div class="cv-int-label">${t('intDesignLbl')}</div><p class="cv-int-desc">${t('intDesign')}</p></div>
-            <div class="cv-int-item"><div class="cv-int-label">${t('intGdrLbl')}</div><p class="cv-int-desc">${t('intGdr')}</p></div>
-          </div>`
-      }
-    };
+  };
+
+  function buildCV() {
+    const out = {};
+    if (!CV_DATA) return out;
+    (CV_DATA.sections || []).forEach(s => {
+      out[s.key] = { id: s.id, title: L(s.title), html: (RENDER[s.type] || RENDER.entries)(s) };
+    });
+    return out;
   }
 
   let CV_SECTIONS = buildCV();
@@ -205,6 +98,7 @@
   let lastTriggerRow = null;
 
   function openDrawer(key, triggerEl) {
+    if (!CV_DATA) { cvReady.then(() => CV_DATA && openDrawer(key, triggerEl)); return; }
     CV_SECTIONS = buildCV(); // refresh in case lang changed before opening
     const s = CV_SECTIONS[key];
     if (!s) return;

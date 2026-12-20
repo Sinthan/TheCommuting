@@ -84,7 +84,7 @@
 
   async function buildBoard() {
     try {
-      const res = await fetch('./scripts/stories.json');
+      const res = await fetch('./content/stories.json', { cache: 'no-cache' });
       _stories = await res.json();
     } catch (e) {
       const el = document.getElementById('board-rows');

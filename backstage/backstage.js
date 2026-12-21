@@ -15,6 +15,16 @@
 (function () {
   'use strict';
 
+  /* ── CLICKJACKING GUARD ──
+     GitHub Pages cannot send X-Frame-Options and a <meta> CSP cannot set
+     frame-ancestors, so the page refuses to show itself inside a frame:
+     the body stays hidden (see index.html) unless we are the top window. */
+  if (window.top !== window.self) {
+    try { window.top.location = window.location.href; } catch (e) {}
+    return;
+  }
+  document.documentElement.classList.add('unframed');
+
   const CFG = { owner: 'Sinthan', repo: 'TheCommuting', branch: 'main' };
   const LANGS = ['en', 'it', 'zh'];
   const PATHS = {
@@ -71,6 +81,117 @@
   }
   const json = (o) => JSON.stringify(o, null, 2) + '\n';
   const clone = (o) => JSON.parse(JSON.stringify(o));
+
+  /* ── PHOTO METADATA ─────────────────────────────────────────
+     Uploaded photos lose their EXIF / XMP / IPTC blocks (camera, serial,
+     date, GPS) before they reach the repository, byte-for-byte: the image
+     data is not re-encoded, and an EXIF orientation other than "upright"
+     is kept as a 26-byte stub so the photo still shows the right way up.
+     tools/build_photos.py applies the same rules as a safety net.     */
+  const str = (u8, a, b) => String.fromCharCode.apply(null, u8.subarray(a, b));
+  function tiffOrientation(dv, start) {
+    try {
+      const le = dv.getUint16(start) === 0x4949;
+      const ifd = start + dv.getUint32(start + 4, le);
+      const n = dv.getUint16(ifd, le);
+      for (let i = 0; i < n; i++) {
+        const e = ifd + 2 + i * 12;
+        if (dv.getUint16(e, le) === 0x0112) return dv.getUint16(e + 8, le);
+      }
+    } catch (e) {}
+    return 1;
+  }
+  function orientationTiff(o) {   // big-endian TIFF holding one tag: Orientation
+    const b = new Uint8Array(26), dv = new DataView(b.buffer);
+    b.set([0x4d, 0x4d, 0x00, 0x2a]); dv.setUint32(4, 8); dv.setUint16(8, 1);
+    dv.setUint16(10, 0x0112); dv.setUint16(12, 3); dv.setUint32(14, 1); dv.setUint16(18, o); dv.setUint32(22, 0);
+    return b;
+  }
+  const cat = (parts) => { const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0)); let o = 0; parts.forEach(p => { out.set(p, o); o += p.length; }); return out; };
+
+  function stripJpeg(u8) {
+    const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+    const keep = [u8.subarray(0, 2)];
+    let pos = 2, orient = 1, done = false;
+    while (pos + 4 <= u8.length && u8[pos] === 0xFF) {
+      const marker = u8[pos + 1];
+      if (marker === 0xDA) { keep.push(u8.subarray(pos)); done = true; break; }   // start of scan: the rest is image data
+      const len = dv.getUint16(pos + 2);
+      if (marker === 0xE1 && str(u8, pos + 4, pos + 10) === 'Exif\0\0') orient = tiffOrientation(dv, pos + 10);
+      const drop = marker === 0xE1 || marker === 0xED || marker === 0xFE;   // EXIF / XMP, IPTC, comment
+      if (!drop) keep.push(u8.subarray(pos, pos + 2 + len));
+      pos += 2 + len;
+    }
+    if (!done) return u8;   // unexpected layout: leave the file untouched
+    if (orient !== 1) {
+      const t = orientationTiff(orient);
+      const head = new Uint8Array([0xFF, 0xE1, 0, 0, 0x45, 0x78, 0x69, 0x66, 0, 0]);
+      new DataView(head.buffer).setUint16(2, 2 + 6 + t.length);
+      keep.splice(1, 0, cat([head, t]));
+    }
+    return cat(keep);
+  }
+
+  function stripPng(u8) {
+    const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+    const keep = [u8.subarray(0, 8)];
+    const DROP = new Set(['eXIf', 'tEXt', 'zTXt', 'iTXt', 'tIME']);
+    let pos = 8, done = false;
+    while (pos + 12 <= u8.length) {
+      const len = dv.getUint32(pos);
+      const type = str(u8, pos + 4, pos + 8);
+      if (!DROP.has(type)) keep.push(u8.subarray(pos, pos + 12 + len));
+      pos += 12 + len;
+      if (type === 'IEND') { done = true; break; }
+    }
+    return done ? cat(keep) : u8;
+  }
+
+  function stripWebp(u8) {
+    const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+    let pos = 12, orient = 1, vp8x = -1;
+    const chunks = [];
+    while (pos + 8 <= u8.length) {
+      const id = str(u8, pos, pos + 4);
+      const len = dv.getUint32(pos + 4, true);
+      const end = pos + 8 + len + (len & 1);
+      if (end > u8.length + 1) return u8;
+      if (id === 'EXIF') {
+        let t = pos + 8;
+        if (str(u8, t, t + 6) === 'Exif\0\0') t += 6;
+        orient = tiffOrientation(dv, t);
+      } else if (id !== 'XMP ') {
+        if (id === 'VP8X') vp8x = chunks.length;
+        chunks.push(u8.slice(pos, Math.min(end, u8.length)));
+      }
+      pos = end;
+    }
+    if (vp8x >= 0) {
+      chunks[vp8x][8] &= ~0x0C;                      // clear the EXIF + XMP flags
+      if (orient !== 1) {
+        chunks[vp8x][8] |= 0x08;
+        const t = orientationTiff(orient);
+        const head = new Uint8Array(8); head.set([0x45, 0x58, 0x49, 0x46]);
+        new DataView(head.buffer).setUint32(4, t.length, true);
+        chunks.push(cat([head, t]));
+      }
+    }
+    const body = cat(chunks);
+    const head = u8.slice(0, 12);
+    new DataView(head.buffer).setUint32(4, 4 + body.length, true);
+    return cat([head, body]);
+  }
+
+  async function stripMeta(file) {
+    const u8 = new Uint8Array(await file.arrayBuffer());
+    let out = u8;
+    try {
+      if (u8[0] === 0xFF && u8[1] === 0xD8) out = stripJpeg(u8);
+      else if (u8[0] === 0x89 && u8[1] === 0x50) out = stripPng(u8);
+      else if (str(u8, 0, 4) === 'RIFF' && str(u8, 8, 12) === 'WEBP') out = stripWebp(u8);
+    } catch (e) { console.warn('metadata strip skipped for', file.name, e); out = u8; }
+    return new Blob([out], { type: file.type });
+  }
 
   /* ── GITHUB API ───────────────────────────────────────────── */
   let TOKEN = null;
@@ -180,7 +301,8 @@
       }
       for (const [path, u] of S.uploads) {
         status(`Publishing… uploading ${++n}/${S.uploads.size}`);
-        const blob = await gh(repo('/git/blobs'), { method: 'POST', body: { content: await fileToB64(u.file), encoding: 'base64' } });
+        const data = path.startsWith(PATHS.photos) ? await stripMeta(u.file) : u.file;
+        const blob = await gh(repo('/git/blobs'), { method: 'POST', body: { content: await fileToB64(data), encoding: 'base64' } });
         entries.push({ path, mode: '100644', type: 'blob', sha: blob.sha });
       }
       for (const path of S.deletes) {

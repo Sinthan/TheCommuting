@@ -585,3 +585,66 @@ body {
   line-height: 1.7;
   letter-spacing: 0.04em;
 }
+
+/* ══════════════════════════════════════════════════════════════════
+   CV GATE — "Are you a human passenger?" (scripts/cv-gate.js)
+   A ticket-inspection card in front of the resume download.
+   ══════════════════════════════════════════════════════════════════ */
+.gate { position: fixed; inset: 0; z-index: 400; display: flex; align-items: center; justify-content: center; padding: 1.2rem; visibility: hidden; }
+.gate.open { visibility: visible; }
+.gate-backdrop { position: absolute; inset: 0; background: rgba(0,0,0,0.7); opacity: 0; transition: opacity 0.25s; }
+.gate.open .gate-backdrop { opacity: 1; }
+.gate-card {
+  position: relative; width: min(460px, 100%);
+  background: rgba(10,10,20,0.98);
+  border: 1px solid rgba(var(--accent-rgb),0.45);
+  box-shadow: 0 24px 70px rgba(0,0,0,0.75), inset 0 0 0 1px rgba(var(--lift-rgb),0.03);
+  padding: 1.6rem 1.6rem 1.3rem;
+  font-family: var(--font-mono);
+  color: var(--text-primary);
+  transform: translateY(10px); opacity: 0;
+  transition: transform 0.25s, opacity 0.25s;
+}
+.gate.open .gate-card { transform: none; opacity: 1; }
+/* perforated ticket edge */
+.gate-card::before {
+  content: ''; position: absolute; left: 0; right: 0; top: 0; height: 3px;
+  background: repeating-linear-gradient(to right, rgba(var(--accent-rgb),0.6) 0 8px, transparent 8px 14px);
+}
+.gate-x { position: absolute; top: 0.7rem; right: 0.8rem; background: none; border: 0; color: var(--text-muted); font: inherit; cursor: pointer; padding: 0.3rem; }
+.gate-x:hover { color: var(--accent-bright); }
+.gate-eyebrow { font-size: 0.6rem; letter-spacing: 0.2em; color: var(--green); margin-bottom: 0.6rem; }
+.gate-title {
+  font-family: var(--font-display); font-weight: var(--display-weight); font-stretch: var(--display-stretch);
+  font-size: 1.25rem; letter-spacing: 0.06em; line-height: 1.2; margin-bottom: 0.5rem;
+}
+.gate-sub { font-size: 0.72rem; color: var(--text-muted); letter-spacing: 0.06em; margin-bottom: 1.1rem; }
+.gate-qs { display: grid; gap: 0.9rem; }
+.gate-q { display: grid; grid-template-columns: auto 1fr; gap: 0.35rem 0.7rem; align-items: baseline; }
+.gate-qn { font-size: 0.6rem; letter-spacing: 0.16em; color: var(--accent-bright); }
+.gate-qt { font-size: 0.8rem; letter-spacing: 0.04em; }
+.gate-q input {
+  grid-column: 2; width: 100%;
+  background: rgba(var(--lift-rgb),0.04); border: 1px solid rgba(var(--accent-rgb),0.35);
+  color: var(--text-primary); font: inherit; font-size: 0.85rem; letter-spacing: 0.06em;
+  padding: 0.55rem 0.7rem; border-radius: 0;
+}
+.gate-q input:focus { outline: none; border-color: var(--accent-bright); }
+.gate-hp { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
+.gate-msg { min-height: 1.3em; margin: 0.9rem 0 0.2rem; font-size: 0.7rem; letter-spacing: 0.06em; }
+.gate-msg.bad { color: var(--alarm); }
+.gate-msg.ok  { color: var(--green); }
+.gate-acts { display: flex; justify-content: flex-end; gap: 0.6rem; margin-top: 0.6rem; }
+.gate-acts button { font: inherit; font-size: 0.64rem; letter-spacing: 0.16em; padding: 0.6rem 1rem; cursor: pointer; border-radius: 0; }
+.gate-cancel { background: none; border: 1px solid rgba(var(--lift-rgb),0.14); color: var(--text-muted); }
+.gate-cancel:hover { color: var(--text-primary); }
+.gate-go { background: var(--accent); border: 1px solid var(--accent); color: #fff; }
+.gate-go:hover { background: var(--accent-bright); border-color: var(--accent-bright); }
+@media (max-width: 480px) {
+  .gate-card { padding: 1.3rem 1.1rem 1.1rem; }
+  .gate-acts { flex-direction: column-reverse; }
+  .gate-acts button { width: 100%; padding: 0.8rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gate-backdrop, .gate-card { transition: none; }
+}

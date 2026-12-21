@@ -8,11 +8,13 @@
   <!-- Only GitHub's API may be called from here: the access key never leaves
        for any other host, and no third-party script can run on this page. -->
   <meta http-equiv="Content-Security-Policy"
-        content="default-src 'self'; script-src 'self'; connect-src https://api.github.com; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; base-uri 'none'; form-action 'none'" />
+        content="default-src 'self'; script-src 'self'; connect-src https://api.github.com; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'" />
   <title>Backstage — The Commuting</title>
   <link rel="icon" type="image/png" sizes="32x32" href="../assets/favicon-32.png">
-  <link href="https://fonts.googleapis.com/css2?family=Doto:ROND,wght@1,700&family=Share+Tech+Mono&family=IBM+Plex+Mono:wght@400;500;600&family=Archivo:wdth,wght@62..125,400..900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../style/fonts.css">
   <link rel="stylesheet" href="./backstage.css">
+  <!-- hidden until backstage.js confirms the page is not inside a frame -->
+  <style>html:not(.unframed) body { display: none !important; }</style>
 </head>
 <body>
 
@@ -37,7 +39,7 @@
     <p>Paste your GitHub access key to unlock. It is checked against GitHub directly and kept only on this device.</p>
     <label for="token">ACCESS KEY</label>
     <input id="token" type="password" autocomplete="current-password" placeholder="github_pat_…" />
-    <label class="check"><input id="remember" type="checkbox" checked /> Remember on this device</label>
+    <label class="check"><input id="remember" type="checkbox" /> Remember on this device <small>(only on a device you alone use)</small></label>
     <button id="unlock" class="btn">UNLOCK →</button>
     <p class="err" id="loginErr"></p>
     <details>

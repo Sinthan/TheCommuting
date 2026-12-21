@@ -136,3 +136,16 @@
     window.addEventListener('tc-lang-changed', (e) => markActive(e.detail.lang));
   }
 })();
+
+/* ── CLICKABLE CARDS ──────────────────────────────────────────────
+   Home cards link through data-href instead of inline onclick, which the
+   pages' Content-Security-Policy blocks. Enter / Space work as a click.  */
+(function () {
+  document.querySelectorAll('[data-href]').forEach(function (el) {
+    function go() { location.href = el.getAttribute('data-href'); }
+    el.addEventListener('click', go);
+    el.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); }
+    });
+  });
+})();

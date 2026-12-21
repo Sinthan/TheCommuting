@@ -74,6 +74,11 @@
   let _stories = [];
   let _rowState = []; // holds randomised values per row so they don't change on lang switch
 
+  /* content (stories.json, the .txt files) is plain text: escape it before
+     it goes into markup, so a stray "<" can never become a tag or a script */
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
   function pickLang(field) {
     const lang = (typeof window.getCurrentLang === 'function') ? window.getCurrentLang() : 'en';
     if (field && typeof field === 'object') {
@@ -122,8 +127,8 @@
 
     _rowState.forEach(state => {
       const { story, train, platform, time, delayMins, delayLabel, bigDelay } = state;
-      const title = pickLang(story.title);
-      const info  = pickLang(story.info);
+      const title = esc(pickLang(story.title));
+      const info  = esc(pickLang(story.info));
 
       const row = document.createElement('div');
       row.className = 'board-row' + (delayMins > 0 ? ' board-row--delayed' : '');
@@ -234,7 +239,7 @@
          of the story is ever covered. */
       bodyEl.innerHTML =
         '<div class="redaction-wash" aria-hidden="true"></div>' +
-        paras.map(p => `<p>${p.replace(/\n/g,'<br>')}</p>`).join('');
+        paras.map(p => `<p>${esc(p).replace(/\n/g,'<br>')}</p>`).join('');
     } catch (e) {
       const errTxt = (window.tc_t && window.tc_t('storyLoadErr')) || '// Could not load text file. Run on a local server.';
       bodyEl.innerHTML = `<p class="story-load-err">${errTxt}</p>`;

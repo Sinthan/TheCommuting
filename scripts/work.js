@@ -16,11 +16,33 @@
     .then(d => { CV_DATA = d; CV_SECTIONS = buildCV(); })
     .catch(err => console.error('Failed to load cv.json:', err));
 
+  /* cv.json may carry a little markup (highlight spans, &nbsp;). Anything
+     beyond that whitelist is reduced to its text, so content can never add
+     a script, an event handler or a foreign tag to the page. */
+  const ALLOWED = new Set(['SPAN', 'BR', 'EM', 'STRONG', 'B', 'I']);
+  function clean(html) {
+    const tpl = document.createElement('template');
+    tpl.innerHTML = String(html);           // parsed inert: nothing runs or loads
+    (function walk(node) {
+      [...node.childNodes].forEach(n => {
+        if (n.nodeType === 1) {
+          if (!ALLOWED.has(n.tagName)) { n.replaceWith(document.createTextNode(n.textContent)); return; }
+          const cls = (n.getAttribute('class') || '').split(/\s+/).filter(c => /^cv-hl-[a-z-]+$/.test(c));
+          [...n.attributes].forEach(a => n.removeAttribute(a.name));
+          if (cls.length) n.setAttribute('class', cls.join(' '));
+          walk(n);
+        } else if (n.nodeType !== 3) n.remove();
+      });
+    })(tpl.content);
+    return tpl.innerHTML;
+  }
+  const safeUrl = (u) => /^https?:\/\//i.test(String(u || '')) ? String(u).replace(/"/g, '%22') : '#';
+
   function L(v) {
     if (v == null) return '';
-    if (typeof v !== 'object') return String(v);
+    if (typeof v !== 'object') return clean(v);
     const lang = (typeof window.getCurrentLang === 'function') ? window.getCurrentLang() : 'en';
-    return v[lang] || v.en || Object.values(v)[0] || '';
+    return clean(v[lang] || v.en || Object.values(v)[0] || '');
   }
 
   function renderEntry(e) {
@@ -31,7 +53,7 @@
               <div class="cv-links">
                 <span class="cv-links-label">${L(CV_DATA.labels && CV_DATA.labels.links) || 'LINKS //'}</span>
                 <ul class="cv-link-list">${e.links.map(l =>
-                  `<li><a href="${l.url}" target="_blank" rel="noopener">${L(l.label)}</a></li>`).join('')}</ul>
+                  `<li><a href="${safeUrl(l.url)}" target="_blank" rel="noopener noreferrer">${L(l.label)}</a></li>`).join('')}</ul>
               </div>` : '';
     return `
           <div class="cv-entry">

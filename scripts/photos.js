@@ -31,6 +31,8 @@
   const original = (album, f) => `${PHOTO_ROOT}/${album.slug}/original/${enc(f)}`;
   const sized    = (album, f, size) => `${PHOTO_ROOT}/${album.slug}/${size}/${enc(stem(f))}.webp`;
   const srcset   = (album, f) => `${sized(album, f, 'sm')} 480w, ${sized(album, f, 'md')} 1200w, ${sized(album, f, 'lg')} 2000w`;
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   function withFallback(img, album, f) {
     img.onerror = () => { img.onerror = null; img.removeAttribute('srcset'); img.src = original(album, f); };
   }
@@ -162,11 +164,12 @@
           ? window.getCurrentNextStop()
           : 'Next stop:';
 
+        /* album text is plain text: escaped here, only the <br> is markup */
         function wrapQuote(q) {
-          if (!q || q.length <= 100) return q;
+          if (!q || q.length <= 100) return esc(q);
           const breakAt = q.lastIndexOf(' ', 100);
           const pos = breakAt > 60 ? breakAt : 100;
-          return q.slice(0, pos) + '<br>' + q.slice(pos).trimStart();
+          return esc(q.slice(0, pos)) + '<br>' + esc(q.slice(pos).trimStart());
         }
 
         /* Containment metadata. Rendered on every theme but only surfaced
@@ -178,7 +181,7 @@
 
         label.innerHTML = `
           <span class="stop-label-eyebrow">${nextStopText}</span>
-          <span class="stop-label-name">${album.name}</span>
+          <span class="stop-label-name">${esc(album.name)}</span>
           ${album.quote ? `<span class="stop-label-quote"><span class="redacted" tabindex="0">${wrapQuote(album.quote)}</span></span>` : ''}
           <span class="specimen-meta" aria-hidden="true">
             <span class="spm-id">${itemId}</span>
@@ -202,8 +205,9 @@
         win.setAttribute('aria-label', `Open album: ${album.name}`);
 
         const previewImgs = album.images.slice(0, 4).map(img => {
-          /* guard against infinite onerror loop: null out handler before fallback */
-          return `<img class="window-preview-img" src="${sized(album, img, 'sm')}" srcset="${sized(album, img, 'sm')} 480w, ${sized(album, img, 'md')} 1200w" sizes="(max-width: 768px) 50vw, 25vw" alt="" loading="lazy" decoding="async" onerror="this.onerror=null;this.removeAttribute('srcset');this.src='${original(album, img)}'">`;
+          /* the fallback to the original is wired below: no inline onerror,
+             the page's CSP forbids inline handlers */
+          return `<img class="window-preview-img" data-file="${esc(img)}" src="${sized(album, img, 'sm')}" srcset="${sized(album, img, 'sm')} 480w, ${sized(album, img, 'md')} 1200w" sizes="(max-width: 768px) 50vw, 25vw" alt="" loading="lazy" decoding="async">`;
         }).join('');
 
         win.innerHTML = `
@@ -223,6 +227,8 @@
             </div>
           </div>
         `;
+
+        win.querySelectorAll('.window-preview-img').forEach(el => withFallback(el, album, el.dataset.file));
 
         win.addEventListener('click', () => openSidebar(album, win));
         win.addEventListener('keydown', e => {
